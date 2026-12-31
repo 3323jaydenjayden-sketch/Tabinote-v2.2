@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tabinote-cache-v2';
+const CACHE_NAME = 'tabinote-cache-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -35,6 +35,7 @@ self.addEventListener('fetch', (event) => {
     url.hostname.includes('firestore') ||
     url.hostname.includes('nominatim.openstreetmap.org') ||
     url.hostname.includes('open.er-api.com') ||
+    url.hostname.includes('open-meteo.com') ||
     url.hostname.includes('currency-api')
   ) {
     return;
@@ -56,7 +57,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request).then((res) => {
-        if (res && res.status === 200) {
+        if (res && (res.status === 200 || (res.type === 'opaque' && /cdn\.tailwindcss\.com|cdn\.jsdelivr\.net|unpkg\.com/.test(url.hostname)))) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(request, copy));
         }
