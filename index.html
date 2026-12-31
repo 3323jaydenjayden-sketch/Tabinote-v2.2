@@ -368,6 +368,33 @@
       }
     }
   </style>
+<style>
+#tab-itinerary,#tab-budget,#tab-tickets,#tab-checklist{animation:tnIn .28s ease-out}
+@keyframes tnIn{from{opacity:0;transform:translateY(8px)}}
+.sketch-btn:active{transform:scale(.96)}
+.tn-bar{height:10px;border-radius:99px;animation:tnGrow .7s ease-out;transform-origin:left}
+@keyframes tnGrow{from{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(min-width:768px){
+ #app-shell,#bottom-nav{max-width:720px!important}
+}
+@media(min-width:900px){
+ #app-shell,#bottom-nav{max-width:1100px!important}
+ #tab-itinerary:not(.hidden){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-content:start}
+ #tab-itinerary>*{grid-column:1;min-width:0}
+ #tab-itinerary>#itinerary-map-view{display:block!important;grid-column:2;grid-row:1/span 12;align-self:start;position:sticky;top:80px;max-height:calc(100vh - 170px);overflow:auto}
+ #itinerary-list-view{display:block!important}
+ #btn-view-list,#btn-view-map,#btn-view-list~*{display:none!important}
+ #tab-itinerary>div:has(>#btn-view-list){display:none}
+}
+html.dark{--paper-bg:#26211D;--paper-dot:#453C34;--ink:#EADFCF;--ink-soft:#B5A491;--card-bg:#322B26;--border-ink:#8D7B69;--shadow-paper:#171310;color-scheme:dark}
+html.dark body{background:#1C1815!important;color:#EADFCF}
+html.dark .journal-paper{background-color:#26211D!important;background-image:radial-gradient(#453C34 1px,transparent 1px)!important}
+html.dark :is(.sketch-card,.sketch-input,#bottom-nav,header,.bg-white,[class*="bg-[#F"],[style*="background:#F"],[style*="background: #F"]){background-color:#322B26!important;color:#EADFCF}
+html.dark :is(.text-ink,.text-kraftDark){color:#EADFCF!important}
+html.dark .text-inkLight{color:#B5A491!important}
+html.dark .washi-tape{opacity:.7}
+</style>
 </head>
 <body class="min-h-screen flex justify-center">
 
@@ -876,6 +903,14 @@
       transit: { label: '交通', icon: '🚃', color: '#5B85AA', bg: '#EEF4F9', tape: '#5B85AA' }
     };
 
+    const EXPENSE_CATS = {
+      food:{label:'美食',icon:'🍜',color:'#E07A5F',bg:'#FDF1ED',subs:['正餐','小吃','飲料','咖啡','超商零食']},
+      transit:{label:'交通',icon:'🚃',color:'#5B85AA',bg:'#EEF4F9',subs:['機票','高鐵火車','捷運公車','計程車','租車油資']},
+      spot:{label:'景點',icon:'⛩️',color:'#6B9080',bg:'#EFF5F2',subs:['門票','展覽','體驗活動','樂園','導覽']},
+      shop:{label:'購物',icon:'🛍️',color:'#D47A92',bg:'#FBF0F3',subs:['伴手禮','藥妝','服飾','紀念品','日用品']},
+      stay:{label:'住宿',icon:'🏨',color:'#9B7EBD',bg:'#F4EFF9',subs:['飯店','民宿','青旅','露營']},
+      other:{label:'其他',icon:'🧩',color:'#C49A6C',bg:'#FAF3E8',subs:['網路 eSIM','保險','簽證','寄物','小費']}
+    };
     const MAP_TILE_STYLES = {
       esri: {
         url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
@@ -3476,7 +3511,7 @@
         expEl.innerHTML = `<div class="sketch-card p-6 text-center text-xs text-inkLight">目前還沒有記帳紀錄，點上方「＋ 記一筆」開始記錄旅費吧！</div>`;
       } else {
         expEl.innerHTML = [...expenses].reverse().map((ex) => {
-          const cat = CATEGORIES[ex.category] || CATEGORIES.food;
+          const cat = EXPENSE_CATS[ex.category] || EXPENSE_CATS.food;
           const baseVal = Math.round(toBaseAmount(ex, s));
           const cur = (ex.currency || s.baseCurrency || 'TWD').toUpperCase();
           const isForeign = s.dualCurrencyEnabled && cur !== (s.baseCurrency || 'TWD').toUpperCase();
@@ -3732,9 +3767,7 @@
           <div class="grid grid-cols-2 gap-2.5">
             <div>
               <label class="block text-xs font-bold text-inkLight mb-1">分類</label>
-              <select name="category" class="sketch-input">
-                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${(existing?.category || 'food') === k ? 'selected' : ''}>${v.icon} ${v.label}</option>`).join('')}
-              </select>
+              <select name="category" class="sketch-input">${expenseOptions(existing)}</select>
             </div>
             <div>
               <label class="block text-xs font-bold text-inkLight mb-1">誰先付款？</label>
@@ -3792,7 +3825,8 @@
             title: fd.get('title').trim(),
             amount: Number(fd.get('amount') || 0),
             currency: fd.get('currency') || s.baseCurrency,
-            category: fd.get('category'),
+            category: fd.get('category').split('|')[0],
+              sub: fd.get('category').split('|')[1] || '',
             payer: fd.get('payer'),
             splitWith,
             date: (fd.get('date') || '').trim()
@@ -5415,6 +5449,126 @@
         });
       }
     })();
-  </script>
+  
+    // ==================== v2.3 加值功能 ====================
+    function expenseOptions(ex) {
+      const cur = `${ex?.category || 'food'}|${ex ? ex.sub || '' : '正餐'}`;
+      return Object.entries(EXPENSE_CATS).map(([k, c]) => `<optgroup label="${c.icon} ${c.label}">` +
+        ['', ...c.subs].map(x => `<option value="${k}|${x}" ${cur === `${k}|${x}` ? 'selected' : ''}>${c.label}${x ? '・' + x : '（不細分）'}</option>`).join('') + '</optgroup>').join('');
+    }
+
+    const statsEl = document.createElement('div');
+    statsEl.className = 'sketch-card p-4 space-y-2 text-xs';
+    document.getElementById('expenses-list').parentElement.before(statsEl);
+    function renderStats() {
+      const s = state.trip?.settings || {}, list = state.trip?.expenses || [];
+      const sum = {}, subs = {}; let total = 0;
+      list.forEach(e => {
+        const k = EXPENSE_CATS[e.category] ? e.category : 'other', v = toBaseAmount(e, s);
+        sum[k] = (sum[k] || 0) + v; total += v;
+        if (e.sub) { subs[k] = subs[k] || {}; subs[k][e.sub] = (subs[k][e.sub] || 0) + v; }
+      });
+      const money = v => formatNum(Math.round(v));
+      const days = state.trip?.days?.length || 1, people = s.companions?.length || 1;
+      statsEl.innerHTML = '<h2 class="font-bold text-sm">📊 旅費花在哪裡</h2>' + (total ? `<p class="text-inkLight">每天平均 ${money(total / days)}，每人平均 ${money(total / people)}（${s.baseCurrency || 'TWD'}）</p>` +
+        Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([k, v]) => {
+          const c = EXPENSE_CATS[k], p = Math.round(v / total * 100);
+          return `<details><summary class="cursor-pointer"><b>${c.icon} ${c.label}</b> ${p}%，${money(v)}<div class="tn-bar mt-1" style="width:${Math.max(p, 2)}%;background:${c.color}"></div></summary>` +
+            Object.entries(subs[k] || {}).map(([n, x]) => `<div class="flex justify-between pl-5 pt-1"><span>${esc(n)}</span><span>${money(x)}</span></div>`).join('') + '</details>';
+        }).join('') : '<p class="text-inkLight">記一筆花費後，這裡會顯示分類比例。</p>');
+    }
+
+    const wx = document.createElement('button');
+    wx.type = 'button';
+    wx.className = 'sketch-card w-full px-3.5 py-2 text-left text-xs font-bold';
+    document.getElementById('current-day-title').closest('.sketch-card').after(wx);
+    const wxCache = {};
+    const wxIcon = c => c === 0 ? '☀️' : c <= 3 ? '⛅' : c <= 48 ? '🌫️' : c <= 67 ? '🌧️' : c <= 77 ? '❄️' : c <= 82 ? '🌦️' : c <= 86 ? '🌨️' : '⛈️';
+    let wxToken = 0;
+    async function renderWeather() {
+      const t = state.trip; if (!t) return;
+      const token = ++wxToken, city = t.weatherCity;
+      if (!city) { wx.textContent = '🌤️ 點這裡設定目的地城市，顯示天氣'; return; }
+      wx.textContent = `🌤️ ${city} 天氣讀取中…`;
+      try {
+        let d = wxCache[city];
+        if (!d || Date.now() - d.at > 18e5) {
+          const g = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(city)}`)).json();
+          if (!g[0]) throw new Error('city');
+          const f = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${g[0].lat}&longitude=${g[0].lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=16`);
+          if (!f.ok) throw new Error('api');
+          d = wxCache[city] = { at: Date.now(), ...(await f.json()) };
+        }
+        if (token !== wxToken) return;
+        const date = t.startDate ? addDaysIso(t.startDate, state.activeDayIndex) : '';
+        const i = d.daily.time.indexOf(date);
+        wx.textContent = i >= 0
+          ? `${wxIcon(d.daily.weather_code[i])} ${city} ${Math.round(d.daily.temperature_2m_min[i])}–${Math.round(d.daily.temperature_2m_max[i])}°C，降雨 ${d.daily.precipitation_probability_max[i] ?? '?'}%`
+          : `${wxIcon(d.current.weather_code)} ${city} 現在 ${Math.round(d.current.temperature_2m)}°C（此日期暫無預報）`;
+      } catch (_) {
+        if (token === wxToken) wx.textContent = `⚠️ 讀不到「${city}」的天氣，點此改城市名或稍後再試`;
+      }
+    }
+    wx.addEventListener('click', () => {
+      openModal('目的地城市', `<input id="tn-city" class="sketch-input" placeholder="例如：東京、京都、大阪"><button id="tn-city-ok" type="button" class="sketch-btn w-full py-2 mt-3 font-bold">儲存城市</button>`, body => {
+        body.querySelector('#tn-city').value = state.trip.weatherCity || '';
+        body.querySelector('#tn-city-ok').addEventListener('click', () => {
+          state.trip.weatherCity = body.querySelector('#tn-city').value.trim();
+          closeModal(); saveTrip();
+        });
+      });
+    });
+
+    const themeBtn = document.createElement('button');
+    themeBtn.type = 'button';
+    themeBtn.className = 'sketch-btn w-9 h-9 bg-[#FFFDF8]';
+    themeBtn.setAttribute('aria-label', '切換深色模式');
+    document.getElementById('btn-open-account').before(themeBtn);
+    const sysDark = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      let saved = null; try { saved = localStorage.getItem('tabinote_theme'); } catch (_) {}
+      const dark = saved ? saved === 'dark' : sysDark.matches;
+      document.documentElement.classList.toggle('dark', dark);
+      themeBtn.textContent = dark ? '☀️' : '🌙';
+    }
+    themeBtn.addEventListener('click', () => {
+      try { localStorage.setItem('tabinote_theme', document.documentElement.classList.contains('dark') ? 'light' : 'dark'); } catch (_) {}
+      applyTheme();
+    });
+    sysDark.addEventListener('change', applyTheme);
+    applyTheme();
+
+    document.getElementById('btn-open-trips').addEventListener('click', () => {
+      const box = document.createElement('div');
+      box.className = 'sketch-card p-3.5 mt-3 grid grid-cols-2 gap-2 text-xs font-bold';
+      box.innerHTML = '<button type="button" class="sketch-btn py-2">⬇️ 匯出備份檔</button><label class="sketch-btn py-2 text-center cursor-pointer">⬆️ 匯入還原<input type="file" accept=".json,application/json" class="hidden"></label>';
+      document.getElementById('modal-body').append(box);
+      box.querySelector('button').addEventListener('click', () => {
+        if (!state.trip) return showToast('目前沒有手帳可匯出');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(state.trip, null, 2)], { type: 'application/json' }));
+        a.download = `${(state.trip.title || 'TabiNote').replace(/[\\/:*?"<>|\s]+/g, '_')}_backup.json`;
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      });
+      box.querySelector('input').addEventListener('change', async e => {
+        try {
+          const p = JSON.parse(await e.target.files[0].text());
+          if (!Array.isArray(p?.days) || !p.days.length) throw new Error();
+          if (!state.trip) return showToast('請先建立一本手帳，再匯入備份');
+          if (!confirm('匯入會覆蓋目前這本手帳，確定嗎？')) return;
+          state.trip = { ...state.trip, ...p, id: state.trip.id || p.id };
+          state.activeDayIndex = 0; closeModal(); saveTrip(); showToast('已還原備份');
+        } catch (_) { showToast('匯入失敗：請選 TabiNote 的 JSON 備份檔'); }
+      });
+    });
+
+    const wide = matchMedia('(min-width: 900px)');
+    const baseItinerary = renderItinerary;
+    renderItinerary = function () { baseItinerary(); renderWeather(); if (wide.matches) renderItineraryMap(); };
+    const baseBudget = renderBudget;
+    renderBudget = function () { baseBudget(); renderStats(); };
+    wide.addEventListener('change', () => { if (state.trip) renderAll(); });
+    if (state.trip) renderAll();
+</script>
 </body>
 </html>
